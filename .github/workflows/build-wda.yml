@@ -4,13 +4,23 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build (không sign, không tạo dSYM)
+      - name: Đổi bundle ID
         run: |
-          xcodebuild clean build \
+          sed -i '' 's/com\.facebook\.WebDriverAgentRunner/com.thaygiao.wda/g' WebDriverAgent.xcodeproj/project.pbxproj
+          grep -n "PRODUCT_BUNDLE_IDENTIFIER" WebDriverAgent.xcodeproj/project.pbxproj | sort -u
+
+      - name: Build (không sign, không dSYM)
+        run: |
+          xcodebuild clean build-for-testing \
             -project WebDriverAgent.xcodeproj \
             -scheme WebDriverAgentRunner \
             -destination generic/platform=iOS \
@@ -23,13 +33,15 @@ jobs:
 
       - name: Đóng gói IPA (xóa dSYM)
         run: |
-          APP=build/Build/Products/Release-iphoneos/WebDriverAgentRunner-Runner.app
+          APP=$(find build/Build/Products -name "WebDriverAgentRunner-Runner.app" -maxdepth 3 | head -n 1)
+          echo "APP = $APP"
+          test -d "$APP"
           find "$APP" -name "*.dSYM" -prune -exec rm -rf {} +
           mkdir Payload
           cp -R "$APP" Payload/
-          zip -qry WebDriverAgentRunner-Runner.ipa Payload
+          zip -qry WDA-${{ matrix.os }}.ipa Payload
 
       - uses: actions/upload-artifact@v4
         with:
-          name: WDA-IPA
-          path: WebDriverAgentRunner-Runner.ipa
+          name: WDA-IPA-${{ matrix.os }}
+          path: WDA-${{ matrix.os }}.ipa
