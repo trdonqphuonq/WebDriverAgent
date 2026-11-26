@@ -1,0 +1,35 @@
+name: Build WDA IPA
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (không sign, không tạo dSYM)
+        run: |
+          xcodebuild clean build \
+            -project WebDriverAgent.xcodeproj \
+            -scheme WebDriverAgentRunner \
+            -destination generic/platform=iOS \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEBUG_INFORMATION_FORMAT=dwarf
+
+      - name: Đóng gói IPA (xóa dSYM)
+        run: |
+          APP=build/Build/Products/Release-iphoneos/WebDriverAgentRunner-Runner.app
+          find "$APP" -name "*.dSYM" -prune -exec rm -rf {} +
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry WebDriverAgentRunner-Runner.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WDA-IPA
+          path: WebDriverAgentRunner-Runner.ipa
